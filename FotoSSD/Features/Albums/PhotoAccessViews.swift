@@ -1,4 +1,5 @@
 import Photos
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -103,7 +104,7 @@ struct PhotoAccessSection: View {
     }
 }
 
-/// The system picker that widens a limited selection (`presentLimitedLibraryPicker`, iOS 15+ with
+/// The system picker that widens a limited selection (`presentLimitedLibraryPicker`, PhotosUI, iOS 15+ with
 /// completion handler; verified in Apple's docs).
 enum LimitedLibraryPicker {
     @MainActor
