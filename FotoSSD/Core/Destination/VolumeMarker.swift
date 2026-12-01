@@ -5,6 +5,7 @@ enum DestinationLayout {
     static let internalFolderName = ".fotossd"
     static let tmpFolderName = "tmp"
     static let volumeFileName = "volume.json"
+    static let albumsFileName = "albums.csv"
 
     static func internalFolder(in root: URL) -> URL {
         root.appendingPathComponent(internalFolderName, isDirectory: true)
@@ -16,6 +17,10 @@ enum DestinationLayout {
 
     static func volumeFile(in root: URL) -> URL {
         internalFolder(in: root).appendingPathComponent(volumeFileName, isDirectory: false)
+    }
+
+    static func albumsFile(in root: URL) -> URL {
+        internalFolder(in: root).appendingPathComponent(albumsFileName, isDirectory: false)
     }
 }
 

@@ -3,6 +3,7 @@ import SwiftUI
 /// Three tabs (spec §13): Álbumes, Cola, Más. Hosts the folder picker and the destination alert.
 struct RootView: View {
     @Environment(DestinationController.self) private var destination
+    @Environment(PhotoLibraryController.self) private var photos
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -55,6 +56,8 @@ struct RootView: View {
             switch phase {
             case .active:
                 Task { await destination.recheck() }
+                // The permission may have changed in Settings.
+                Task { await photos.refreshAuthorization() }
             case .background:
                 destination.suspendAccess()
             default:

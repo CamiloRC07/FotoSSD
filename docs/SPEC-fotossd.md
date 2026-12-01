@@ -471,7 +471,7 @@ Abstraer `PhotoSource` y el sistema de archivos del destino (con una carpeta tem
 1. ~~Nombre de la app y bundle ID~~ **Decidido:** FotoSSD, `cl.fotossd.app`. Tarea iOS 26: `cl.fotossd.app.copyqueue`.
 2. ~~Repo público o privado~~ **Decidido:** público. Rama `main`; el workflow también corre en cada push a `main`.
 3. ~~Modo de lenguaje Swift~~ **Decidido:** Swift 5 con strict concurrency `targeted`.
-4. **Zona horaria del nombre de archivo:** la del dispositivo (propuesta) o UTC.
-5. Fotos **RAW+JPEG** (`.alternatePhoto`): ignorar (propuesta) o copiar el par.
+4. ~~Zona horaria del nombre de archivo~~ **Decidido:** la del dispositivo.
+5. ~~Fotos RAW+JPEG (`.alternatePhoto`)~~ **Decidido:** ignorar, con un warning en el log.
 6. ¿Reordenar la cola manualmente? (opcional en el prototipo).
 7. Base CSS: pendiente de entrega.

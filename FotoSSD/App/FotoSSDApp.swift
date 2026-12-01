@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct FotoSSDApp: App {
     @State private var destination: DestinationController
+    @State private var photos = PhotoLibraryController(source: PhotoKitSource())
 
     init() {
         let info = AppInfo.current()
@@ -34,6 +35,7 @@ struct FotoSSDApp: App {
         WindowGroup {
             RootView()
                 .environment(destination)
+                .environment(photos)
         }
     }
 }

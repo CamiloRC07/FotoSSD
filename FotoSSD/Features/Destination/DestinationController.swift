@@ -36,6 +36,23 @@ final class DestinationController {
     @ObservationIgnored private var accessedURL: URL?
     @ObservationIgnored private var lastOperation: Task<Void, Never>?
     @ObservationIgnored private var recheckQueued = false
+    /// Operations (a copy) currently using the destination: access is kept and rechecks wait.
+    @ObservationIgnored private var useCount = 0
+
+    /// The connected destination's folder (holding security-scoped access) and its id.
+    var activeRoot: (url: URL, id: String)? {
+        guard case .connected(let snapshot) = status, let accessedURL else { return nil }
+        return (accessedURL, snapshot.id)
+    }
+
+    /// Marks the destination as in use (a copy is running) until `endUse()`.
+    func beginUse() {
+        useCount += 1
+    }
+
+    func endUse() {
+        useCount = max(0, useCount - 1)
+    }
 
     init(repository: DestinationRepository, service: DestinationService = DestinationService(), databaseUnavailable: Bool = false) {
         self.repository = repository
@@ -70,6 +87,10 @@ final class DestinationController {
 
     /// Spec §10: stop security-scoped access when going to the background without an active job.
     func suspendAccess() {
+        guard useCount == 0 else {
+            Log.destination.info("App in background during a copy: security-scoped access kept")
+            return
+        }
         if accessedURL != nil {
             Log.destination.info("App in background: security-scoped access released")
         }
@@ -123,6 +144,12 @@ final class DestinationController {
     }
 
     private func performRecheck() async {
+        // Re-resolving releases the folder's access, which a running copy needs; the copy itself
+        // reports a missing SSD.
+        guard useCount == 0 else {
+            Log.destination.info("Recheck skipped: a copy is using the destination")
+            return
+        }
         let repository = self.repository
         let service = self.service
 
