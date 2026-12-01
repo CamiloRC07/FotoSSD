@@ -16,10 +16,6 @@ settings:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: targeted
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
-    TARGETED_DEVICE_FAMILY: "1"
-    SUPPORTS_MACCATALYST: NO
-    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
-    SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
 packages:
@@ -44,6 +40,12 @@ targets:
         PRODUCT_NAME: FotoSSD
         # Fixed forever. The iOS 26 background task id is derived from it.
         PRODUCT_BUNDLE_IDENTIFIER: cl.fotossd.app
+        # iPhone only. Must be set at target level: XcodeGen's iOS app preset
+        # sets "1,2" on the target, which overrides project-level settings.
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
         INFOPLIST_FILE: FotoSSD/Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         # No app icon / accent color yet (M0).
@@ -64,6 +66,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.fotossd.app.tests
+        TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FotoSSD.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FotoSSD"
         BUNDLE_LOADER: "$(TEST_HOST)"

@@ -72,10 +72,12 @@ jobs:
           BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST")
           MIN=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$PLIST")
           VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
-          echo "CFBundleIdentifier=$BID MinimumOSVersion=$MIN CFBundleVersion=$VER"
+          FAM=$(plutil -extract UIDeviceFamily json -o - "$PLIST")
+          echo "CFBundleIdentifier=$BID MinimumOSVersion=$MIN CFBundleVersion=$VER UIDeviceFamily=$FAM"
           test "$BID" = "cl.fotossd.app"
           test "$MIN" = "18.0"
           test "$VER" = "${{ github.run_number }}"
+          test "$FAM" = "[1]"
 
       - uses: actions/upload-artifact@v4
         with:
