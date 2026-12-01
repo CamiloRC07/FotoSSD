@@ -342,14 +342,14 @@ struct CopyEngineTests {
                     NewJobItem(assetLocalID: "B", creationDate: nil, isLivePhoto: true)]
         )
         let jobID = try #require(job.id)
-        let first = try #require(repository.items(jobID: jobID).first?.id)
+        let first = try #require(try repository.items(jobID: jobID).first?.id)
         try repository.markInProgress(itemID: first)
 
         let result = try repository.recoverAfterLaunch()
 
         #expect(result.items == 1)
         #expect(result.jobs == 1)
-        let recovered = try #require(repository.job(id: jobID))
+        let recovered = try #require(try repository.job(id: jobID))
         #expect(recovered.state == .paused)
         #expect(recovered.pauseReason == .interrupted)
         #expect(try repository.items(jobID: jobID).allSatisfy { $0.state == .pending })
@@ -365,7 +365,7 @@ struct CopyEngineTests {
                 == AlbumPresence(present: 3, total: 3))
 
         // A Live Photo whose video was deleted on the PC no longer counts.
-        let video = try #require(harness.manifest().rows.first { $0.resource == .liveVideo })
+        let video = try #require(try harness.manifest().rows.first { $0.resource == .liveVideo })
         try FileManager.default.removeItem(at: harness.albumFolder.appendingPathComponent(video.fileName))
         #expect(try AlbumPresenceReader.read(root: harness.root, albumID: harness.album.id, source: harness.source)
                 == AlbumPresence(present: 2, total: 3))

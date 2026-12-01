@@ -99,14 +99,12 @@ final class FakePhotoSource: PhotoSource, @unchecked Sendable {
     func streamData(of resource: PhotoResource, onChunk: @escaping @Sendable (Data) throws -> Void) async throws {
         onStream?(resource)
         let assetID = resource.assetLocalIdentifier
-        lock.lock()
-        streamCalls[assetID, default: 0] += 1
-        var injected: Error?
-        if let failure = streamFailures[assetID], failure.remaining > 0 {
+        let injected: Error? = lock.withLock {
+            streamCalls[assetID, default: 0] += 1
+            guard let failure = streamFailures[assetID], failure.remaining > 0 else { return nil }
             streamFailures[assetID] = (failure.remaining - 1, failure.error)
-            injected = failure.error
+            return failure.error
         }
-        lock.unlock()
         if let injected { throw injected }
 
         guard let stored = assets[assetID], !isDeleted(assetID),
