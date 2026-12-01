@@ -37,7 +37,13 @@ final class DestinationController {
     @ObservationIgnored private var lastOperation: Task<Void, Never>?
     @ObservationIgnored private var recheckQueued = false
     /// Operations (a copy) currently using the destination: access is kept and rechecks wait.
-    @ObservationIgnored private var useCount = 0
+    private var useCount = 0
+    /// Id of the saved active destination, known even while its SSD is disconnected
+    /// (jobs belong to a destination).
+    private(set) var activeDestinationID: String?
+
+    /// True while a copy uses the destination: changing the folder is not allowed then.
+    var isInUse: Bool { useCount > 0 }
 
     /// The connected destination's folder (holding security-scoped access) and its id.
     var activeRoot: (url: URL, id: String)? {
@@ -80,6 +86,10 @@ final class DestinationController {
 
     /// Handles a folder returned by the document picker.
     func choose(_ url: URL) async {
+        guard useCount == 0 else {
+            Log.destination.warning("Folder picked during a copy: ignored (stop the copy first)")
+            return
+        }
         await serialized {
             await self.performChoose(url)
         }
@@ -131,6 +141,7 @@ final class DestinationController {
         case .success(let (prepared, record)):
             releaseAccess()
             accessedURL = url
+            activeDestinationID = record.id
             status = .connected(DestinationSnapshot(
                 id: record.id, volume: prepared.volume, probe: prepared.probe, checkedAt: Date()
             ))
@@ -166,15 +177,18 @@ final class DestinationController {
         switch fetched {
         case .failure(let issue):
             releaseAccess()
+            activeDestinationID = nil
             status = .notConfigured
             presentedIssue = issue
             return
         case .success(nil):
             releaseAccess()
+            activeDestinationID = nil
             status = .notConfigured
             return
         case .success(let found?):
             record = found
+            activeDestinationID = found.id
         }
 
         // Keep showing the volume while re-checking it; otherwise show progress.

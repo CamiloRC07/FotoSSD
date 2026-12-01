@@ -3,7 +3,8 @@ import SwiftUI
 @main
 struct FotoSSDApp: App {
     @State private var destination: DestinationController
-    @State private var photos = PhotoLibraryController(source: PhotoKitSource())
+    @State private var photos: PhotoLibraryController
+    @State private var copy: CopyController
 
     init() {
         let info = AppInfo.current()
@@ -25,10 +26,19 @@ struct FotoSSDApp: App {
             }
         }
 
-        _destination = State(initialValue: DestinationController(
+        let destination = DestinationController(
             repository: DestinationRepository(database: database),
             databaseUnavailable: databaseUnavailable
+        )
+        let source = PhotoKitSource()
+        let engine = CopyEngine(dependencies: JobDependencies(
+            source: source,
+            repository: JobRepository(database: database),
+            appBuild: info.build
         ))
+        _destination = State(initialValue: destination)
+        _photos = State(initialValue: PhotoLibraryController(source: source))
+        _copy = State(initialValue: CopyController(engine: engine, destination: destination))
     }
 
     var body: some Scene {
@@ -36,6 +46,7 @@ struct FotoSSDApp: App {
             RootView()
                 .environment(destination)
                 .environment(photos)
+                .environment(copy)
         }
     }
 }

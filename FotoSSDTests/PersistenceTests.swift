@@ -139,3 +139,40 @@ struct FileLogSinkTests {
         #expect(current.contains("message number 39 "))
     }
 }
+
+struct JobMigrationTests {
+    @Test func migrationCreatesJobTables() throws {
+        let database = try AppDatabase.inMemory()
+        let (jobColumns, itemColumns, applied) = try database.writer.read { db in
+            (try db.columns(in: "job").map(\.name),
+             try db.columns(in: "job_item").map(\.name),
+             try AppDatabase.migrator.appliedMigrations(db))
+        }
+        #expect(Set(jobColumns) == [
+            "id", "destination_id", "album_local_id", "album_title", "album_folder", "state", "pause_reason",
+            "queue_position", "total_items", "done_items", "skipped_items", "failed_items", "bytes_written",
+            "retry_of_job_id", "created_at", "started_at", "finished_at",
+        ])
+        #expect(Set(itemColumns) == [
+            "id", "job_id", "asset_local_id", "creation_date", "is_live_photo", "state", "attempts", "last_error",
+            "photo_file_name", "photo_sha256", "video_file_name", "video_sha256", "bytes", "updated_at",
+        ])
+        #expect(applied.contains("v2_job"))
+    }
+
+    @Test func jobsAreScopedToTheirDestination() throws {
+        let database = try AppDatabase.inMemory()
+        try DestinationRepository(database: database).activate(id: "a", displayName: "A", bookmark: Data([1]))
+        try DestinationRepository(database: database).activate(id: "b", displayName: "B", bookmark: Data([2]))
+        let jobs = JobRepository(database: database)
+        let items = [NewJobItem(assetLocalID: "X", creationDate: nil, isLivePhoto: false)]
+        let onA = try jobs.createJob(destinationID: "a", albumID: "ALB", albumTitle: "T", albumFolder: "T", items: items)
+        try jobs.pause(jobID: try #require(onA.id), reason: .user)
+        _ = try jobs.createJob(destinationID: "b", albumID: "ALB", albumTitle: "T", albumFolder: "T", items: items)
+
+        #expect(try jobs.activeJobs(destinationID: "a").map(\.id) == [onA.id])
+        #expect(try jobs.latestJob(destinationID: "a", albumID: "ALB")?.id == onA.id)
+        #expect(try jobs.activeJobs(destinationID: "b").count == 1)
+        #expect(onA.queuePosition == 1)
+    }
+}

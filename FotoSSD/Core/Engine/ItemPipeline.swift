@@ -63,6 +63,8 @@ struct ItemCopyResult: Equatable, Sendable {
 enum CopyStage: Equatable, Sendable {
     case preparing
     case readingResources
+    /// About to export this resource (its original file name, for the UI).
+    case starting(PhotoResourceKind, originalFilename: String)
     case exporting(PhotoResourceKind, bytes: Int64)
     case verifying(PhotoResourceKind)
     case finalizing(PhotoResourceKind)
@@ -77,6 +79,8 @@ struct ItemPipeline: Sendable {
     var timeZone: TimeZone = .current
     /// Upper bound for `_2`, `_3`… (a collision is practically impossible; this only stops a runaway loop).
     var maxCollisionIndex = 99
+    /// Tests only (spec §16.1): simulates a crash between steps 5 and 6.
+    var faultHook: FaultHook?
 
     func copy(
         asset: PhotoAssetInfo,
@@ -151,6 +155,8 @@ struct ItemPipeline: Sendable {
         onProgress: @escaping @Sendable (CopyStage) -> Void
     ) async throws -> FileCopyResult {
         let exported = try await export(resource, tmpFolder: tmpFolder, onProgress: onProgress)
+        // A crash here leaves a verified tmp file behind (spec §7.2, first row).
+        try faultHook?(.beforeRename(resource.kind))
         let (ext, usedFallback) = FileNaming.fileExtension(
             originalFilename: resource.originalFilename, uniformTypeIdentifier: resource.uniformTypeIdentifier
         )
@@ -189,6 +195,7 @@ struct ItemPipeline: Sendable {
             throw CopyError.from(error)
         }
         log.info("\(name): exporting to tmp/\(tmpURL.lastPathComponent)")
+        onProgress(.starting(resource.kind, originalFilename: resource.originalFilename))
         onProgress(.exporting(resource.kind, bytes: 0))
 
         let sink = ExportSink(writer: writer) { bytes in
@@ -203,6 +210,10 @@ struct ItemPipeline: Sendable {
             if let writeError = sink.writeError {
                 log.error("\(name): write to SSD failed after \(sink.byteCount) bytes: \(writeError)")
                 throw CopyError.from(writeError)
+            }
+            if error is CancellationError {
+                log.info("\(name): export cancelled after \(sink.byteCount) bytes; tmp deleted")
+                throw CopyError.cancelled
             }
             log.error("\(name): Photos export failed after \(sink.byteCount) bytes: \(error)")
             throw CopyError.from(error)

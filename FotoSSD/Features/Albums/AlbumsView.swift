@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Álbumes tab (spec §13): destination card, photo permission and the album list with search.
-/// "X de Y ya en este SSD" (M3) and "Agregar a la cola" (M4) come later.
+/// "X de Y ya en este SSD" in the list and "Agregar a la cola" come in M4 (M3 shows X de Y in the detail).
 struct AlbumsView: View {
     @Environment(DestinationController.self) private var destination
     @Environment(PhotoLibraryController.self) private var photos

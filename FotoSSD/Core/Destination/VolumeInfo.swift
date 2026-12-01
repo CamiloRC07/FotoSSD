@@ -115,6 +115,18 @@ struct VolumeInfo: Equatable, Sendable {
         )
     }
 
+    /// Free space of the volume holding `url` (spec §7.1 step 1), or nil if iOS does not say.
+    static func availableBytes(at url: URL) -> Int64? {
+        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+        var fresh = url
+        fresh.removeAllCachedResourceValues()  // read the current value, not one cached in the URL
+        guard let values = try? fresh.resourceValues(forKeys: keys) else { return nil }
+        return availableBytes(
+            important: values.volumeAvailableCapacityForImportantUsage,
+            plain: values.volumeAvailableCapacity.map { Int64($0) }
+        )
+    }
+
     /// Spec §7.1: `volumeAvailableCapacityForImportantUsageKey` or `volumeAvailableCapacityKey`.
     /// The "important usage" value can be 0 or missing for external volumes, so fall back.
     static func availableBytes(important: Int64?, plain: Int64?) -> Int64? {

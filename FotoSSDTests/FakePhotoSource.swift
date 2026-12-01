@@ -9,13 +9,21 @@ final class FakePhotoSource: PhotoSource, @unchecked Sendable {
         var resources: [(PhotoResource, Data)]
     }
 
-    let authorization: PhotoAuthorization
     let assets: [String: Asset]
     let albumAssets: [String: [String]]
     let albumList: [AlbumSummary]
     let chunkSize: Int
     /// Throw this error after delivering this many chunks of any resource.
     let failAfterChunks: (count: Int, error: Error)?
+
+    private let lock = NSLock()
+    private var currentAuthorization: PhotoAuthorization
+    private var deleted: Set<String> = []
+    /// Per asset: how many more `streamData` calls fail, and with which error.
+    private var streamFailures: [String: (remaining: Int, error: Error)] = [:]
+    private var streamCalls: [String: Int] = [:]
+    /// Called at the start of every `streamData` (e.g. to request a stop mid-job).
+    var onStream: (@Sendable (PhotoResource) -> Void)?
 
     init(
         authorization: PhotoAuthorization = .authorized,
@@ -25,7 +33,7 @@ final class FakePhotoSource: PhotoSource, @unchecked Sendable {
         chunkSize: Int = 1_000,
         failAfterChunks: (count: Int, error: Error)? = nil
     ) {
-        self.authorization = authorization
+        self.currentAuthorization = authorization
         self.assets = Dictionary(uniqueKeysWithValues: assets.map { ($0.info.localIdentifier, $0) })
         self.albumList = albums
         self.albumAssets = albumAssets
@@ -33,29 +41,82 @@ final class FakePhotoSource: PhotoSource, @unchecked Sendable {
         self.failAfterChunks = failAfterChunks
     }
 
+    var authorization: PhotoAuthorization {
+        get { lock.lock(); defer { lock.unlock() }; return currentAuthorization }
+        set { lock.lock(); currentAuthorization = newValue; lock.unlock() }
+    }
+
+    /// Simulates deleting the photo from the library.
+    func delete(_ assetID: String) {
+        lock.lock(); deleted.insert(assetID); lock.unlock()
+    }
+
+    /// The next `count` streams of any resource of `assetID` fail with `error`.
+    func failStreams(of assetID: String, count: Int, with error: Error) {
+        lock.lock(); streamFailures[assetID] = (count, error); lock.unlock()
+    }
+
+    /// How many times a resource of `assetID` was streamed.
+    func streamCount(of assetID: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return streamCalls[assetID] ?? 0
+    }
+
+    private func isDeleted(_ assetID: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return deleted.contains(assetID)
+    }
+
     func authorizationStatus() -> PhotoAuthorization { authorization }
     func requestAuthorization() async -> PhotoAuthorization { authorization }
     func albums() throws -> [AlbumSummary] { albumList }
 
-    func newestPhoto(inAlbum albumID: String) throws -> PhotoAssetInfo? {
+    func photos(inAlbum albumID: String) throws -> [PhotoAssetInfo] {
+        guard authorization.canRead else { throw PhotoSourceError.notAuthorized }
         guard let ids = albumAssets[albumID] else { throw PhotoSourceError.albumNotFound }
-        return ids.compactMap { assets[$0]?.info }
-            .max { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
+        let infos = ids.filter { !isDeleted($0) }.compactMap { assets[$0]?.info }
+        // Stable: equal dates keep the album order.
+        return infos.enumerated().sorted { lhs, rhs in
+            let left = lhs.element.creationDate ?? .distantPast
+            let right = rhs.element.creationDate ?? .distantPast
+            return left != right ? left < right : lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    func asset(withLocalIdentifier localIdentifier: String) throws -> PhotoAssetInfo? {
+        guard authorization.canRead else { throw PhotoSourceError.notAuthorized }
+        guard !isDeleted(localIdentifier) else { return nil }
+        return assets[localIdentifier]?.info
     }
 
     func resources(for asset: PhotoAssetInfo) throws -> [PhotoResource] {
-        guard let stored = assets[asset.localIdentifier] else { throw PhotoSourceError.assetNotFound }
+        guard let stored = assets[asset.localIdentifier], !isDeleted(asset.localIdentifier) else {
+            throw PhotoSourceError.assetNotFound
+        }
         return stored.resources.map { $0.0 }
     }
 
     func streamData(of resource: PhotoResource, onChunk: @escaping @Sendable (Data) throws -> Void) async throws {
-        guard let stored = assets[resource.assetLocalIdentifier],
+        onStream?(resource)
+        let assetID = resource.assetLocalIdentifier
+        lock.lock()
+        streamCalls[assetID, default: 0] += 1
+        var injected: Error?
+        if let failure = streamFailures[assetID], failure.remaining > 0 {
+            streamFailures[assetID] = (failure.remaining - 1, failure.error)
+            injected = failure.error
+        }
+        lock.unlock()
+        if let injected { throw injected }
+
+        guard let stored = assets[assetID], !isDeleted(assetID),
               let data = stored.resources.first(where: { $0.0 == resource })?.1 else {
             throw PhotoSourceError.resourceNotFound
         }
         var offset = 0
         var chunks = 0
         while offset < data.count {
+            try Task.checkCancellation()
             if let failAfterChunks, chunks == failAfterChunks.count {
                 throw failAfterChunks.error
             }

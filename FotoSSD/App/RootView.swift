@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(DestinationController.self) private var destination
     @Environment(PhotoLibraryController.self) private var photos
+    @Environment(CopyController.self) private var copy
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -53,6 +54,8 @@ struct RootView: View {
             Text(verbatim: "\(issue.problem)\n\n\(issue.suggestion)")
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            // First, so a running copy is stopped at a safe point before access is released.
+            copy.scenePhaseChanged(phase)
             switch phase {
             case .active:
                 Task { await destination.recheck() }
@@ -63,6 +66,10 @@ struct RootView: View {
             default:
                 break
             }
+        }
+        // Launch recovery (spec §6) and the jobs of the destination, whenever it changes.
+        .task(id: destination.activeDestinationID) {
+            await copy.refresh()
         }
     }
 }

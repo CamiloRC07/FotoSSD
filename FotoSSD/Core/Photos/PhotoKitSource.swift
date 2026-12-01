@@ -13,6 +13,8 @@ import Photos
 /// - `PHAssetResource.originalFilename`: deprecated in iOS 27 in favor of `filename`, which only exists
 ///   from iOS 27. With iOS 18 as the minimum, `originalFilename` is the right call.
 /// - `PHFetchOptions.includeHiddenAssets` defaults to false: hidden photos are excluded from every fetch.
+/// - `PHAsset.fetchAssets(in:options:)` (iOS 8+, checked for M3): returns "all assets in the specified
+///   collection" unless a `PHFetchOptions` predicate filters them; sorted here by `creationDate` ascending.
 final class PhotoKitSource: PhotoSource {
     /// Albums never listed (decided with the user): "Hidden", and iCloud shared albums / photo stream,
     /// whose originals are not on the device.
@@ -76,7 +78,7 @@ final class PhotoKitSource: PhotoSource {
         return result
     }
 
-    func newestPhoto(inAlbum albumID: String) throws -> PhotoAssetInfo? {
+    func photos(inAlbum albumID: String) throws -> [PhotoAssetInfo] {
         guard authorizationStatus().canRead else { throw PhotoSourceError.notAuthorized }
         guard let collection = PHAssetCollection.fetchAssetCollections(
             withLocalIdentifiers: [albumID], options: nil
@@ -84,12 +86,19 @@ final class PhotoKitSource: PhotoSource {
             throw PhotoSourceError.albumNotFound
         }
         let options = Self.photosOnlyOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = 1
-        guard let asset = PHAsset.fetchAssets(in: collection, options: options).firstObject else {
-            return nil
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        let fetched = PHAsset.fetchAssets(in: collection, options: options)
+        var result: [PhotoAssetInfo] = []
+        result.reserveCapacity(fetched.count)
+        fetched.enumerateObjects { asset, _, _ in
+            result.append(Self.info(asset))
         }
-        return Self.info(asset)
+        return result
+    }
+
+    func asset(withLocalIdentifier localIdentifier: String) throws -> PhotoAssetInfo? {
+        guard authorizationStatus().canRead else { throw PhotoSourceError.notAuthorized }
+        return PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil).firstObject.map(Self.info)
     }
 
     // MARK: - Resources

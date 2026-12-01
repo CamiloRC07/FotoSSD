@@ -48,9 +48,12 @@ Las carpetas vacías llevan `.gitkeep` (excluido de las fuentes en `project.yml`
 - **M1** (destino en SSD: carpeta, bookmark, prueba de escritura, `volume.json`, pantalla de destino): **cerrado**. Build 3 confirmado en el iPhone con SSD exFAT; `volume.json` verificado en Windows.
   - Lección: iOS en exFAT guarda un espacio final del nombre como **U+F028** (carácter privado, mapeo de Apple para caracteres que Windows no acepta). Windows lo muestra pero no se puede abrir por ruta escrita a mano. La sanitización de §5.1 (quitar espacios/puntos finales) es imprescindible.
 - Los `.ipa` descargados de CI se guardan en `build/` (ignorada por git).
-- **M2** (permiso de Fotos, lista de álbumes, copia de prueba de una foto con streaming, hash, verificación y rename): implementado, **pendiente de confirmar en el iPhone** con el SSD.
+- **M2** (permiso de Fotos, lista de álbumes, copia de prueba de una foto con streaming, hash, verificación y rename): **cerrado**. Build 5 confirmado en el iPhone con el SSD: la Live Photo quedó como `prueba_ a_b_/2026-12-01_181314_9c1caaeadca8.HEIC` + `.MOV` y se abrió en Windows (la carpeta sanitizada se abre por ruta escrita a mano).
+  - `presentLimitedLibraryPicker` está en **PhotosUI** (`import PhotosUI`), no en Photos.
   - PhotoKit verificado en la documentación de Apple: `PHAssetResource.originalFilename` está deprecado en iOS 27 (su reemplazo `filename` solo existe desde iOS 27), así que con iOS 18 mínimo se sigue usando `originalFilename`.
-- M3–M6: ver spec §17.
+- **M3** (pipeline completo + GRDB + manifiesto + reconciliación + reintentos): implementado, **pendiente de confirmar en el iPhone** con el SSD.
+  - Si un run de CI se cancela con "job was not acquired by Runner" es falta de capacidad de macOS: `gh run rerun <id>`.
+- M4–M6: ver spec §17.
 
 ## Decisiones tomadas con el usuario fuera de la spec
 - **M1**: el bookmark va en GRDB desde M1 (`DatabaseMigrator`, tabla `destination` + columna `is_active`; un índice único parcial garantiza un solo destino activo; los destinos anteriores se conservan inactivos).
@@ -67,6 +70,17 @@ Las carpetas vacías llevan `.gitkeep` (excluido de las fuentes en `project.yml`
 - **M2**: el permiso de Fotos se pide desde una pantalla con el botón "Permitir acceso a Fotos" (no automático). Denegado o restringido ⇒ mensaje + "Abrir Ajustes". Limitado ⇒ aviso con "Elegir más fotos" (`presentLimitedLibraryPicker`) y "Abrir Ajustes"; `PHPhotoLibraryPreventAutomaticLimitedAccessAlert = YES`.
 - **M2**: copia de prueba desde el detalle del álbum ("Copiar 1 foto de prueba"): copia la foto **más reciente** del álbum a la carpeta del álbum (§5.1) y la registra ya en `.fotossd/albums.csv` (mismas convenciones que `manifest.csv`: BOM, RFC 4180, CRLF, append-only, línea final incompleta recortada antes de añadir). Sin manifiesto ni base de datos hasta M3.
 - **M2**: una carpeta del SSD con el nombre del álbum que **no** esté en `albums.csv` (creada por el usuario) cuenta como ocupada ⇒ ` (2)`. La comparación de nombres ignora mayúsculas y normalización Unicode (exFAT/Windows). `albums.csv` con encabezado o filas inválidas ⇒ error y **no se toca**.
+
+- **M3**: la copia se lanza con **«Copiar álbum»** en el detalle del álbum; la copia de prueba de M2 se eliminó. Un job corre a la vez; puede haber varios en pausa (los de otro destino quedan guardados y ocultos).
+- **M3**: el detalle muestra el progreso (n/total, copiadas/saltadas/fallidas, archivo, MB escritos, MB/s) con **«Detener»** (pausa `user`) y **«Continuar»** (mismo job e instantánea). Sin «Cancelar» hasta M4. La pestaña Cola tiene una tarjeta mínima (en curso y en pausa) que lleva al álbum.
+- **M3**: error de entorno ⇒ job `paused(destination_missing | disk_full | photos_permission)` sin gastar intentos, con motivo y acción; «Continuar» solo con el SSD accesible. Sin sondeo automático (llega en M4).
+- **M3**: §9.2 completo sin notificación: pantalla encendida mientras corre (siempre; el ajuste llega después) y, al pasar a segundo plano, `beginBackgroundTask` → parar en punto seguro → `paused(app_backgrounded)`.
+- **M3**: motivo de pausa nuevo **`interrupted`**: al arrancar, un job que quedó `running` (app cerrada o matada) pasa a `paused(interrupted)`.
+- **M3**: `creation_date` y `copied_at` del manifiesto en ISO 8601 con segundos y el **offset del dispositivo** (`2024-03-15T14:22:33-03:00`); sin fecha ⇒ vacío. `job_item.creation_date` usa el mismo formato.
+- **M3**: paso 1 = solo el margen de **200 MB** libres (sin estimar el tamaño del recurso); ENOSPC durante la escritura ⇒ `disk_full`.
+- **M3**: reintentos = intento inicial + **3 reintentos** tras 1 s, 3 s y 9 s (4 intentos). Fallan al tiro, sin reintentos: sin original, original solo en iCloud y foto borrada de Fotos después de la instantánea. Antes de culpar al elemento se comprueba el entorno (permiso de Fotos, SSD con el mismo `volume.json`).
+- **M3**: «X de Y ya en este SSD» solo en el detalle del álbum (la lista y «Volver a escanear manifiestos» quedan para M4). Al terminar, el detalle muestra la última copia, la lista de fallidas con su error y «Reintentar fallidos» (job nuevo con `retry_of_job_id`).
+- **M3**: los tests de inyección de fallos de §7.2 entran en M3 (`FaultHook`, nil en producción). `manifest.csv` con encabezado o filas inválidas ⇒ error y **no se toca** (misma regla que `albums.csv`).
 
 ## Decisiones pendientes (spec §19)
 Reordenar la cola, base CSS. Preguntar antes del hito que las necesite.

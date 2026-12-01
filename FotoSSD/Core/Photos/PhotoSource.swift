@@ -123,8 +123,10 @@ protocol PhotoSource: Sendable {
 
     /// Every album to show (unsorted, may include empty ones: see `AlbumOrdering.visible`).
     func albums() throws -> [AlbumSummary]
-    /// The newest photo of the album (by `creationDate`), or nil if it has none.
-    func newestPhoto(inAlbum albumID: String) throws -> PhotoAssetInfo?
+    /// The album's photos (`mediaType == .image`), oldest first by `creationDate` (spec §6, §11).
+    func photos(inAlbum albumID: String) throws -> [PhotoAssetInfo]
+    /// The asset as it is now, or nil if it is no longer in the library (or no longer visible).
+    func asset(withLocalIdentifier localIdentifier: String) throws -> PhotoAssetInfo?
     /// `PHAssetResource.assetResources(for:)` of the asset.
     func resources(for asset: PhotoAssetInfo) throws -> [PhotoResource]
     /// Streams the resource's bytes in order, chunk by chunk, without network access.

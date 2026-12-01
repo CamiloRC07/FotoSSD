@@ -41,7 +41,7 @@ struct DestinationDetailView: View {
                 } label: {
                     Label(chooseTitle, systemImage: "folder")
                 }
-                .disabled(destination.isBusy)
+                .disabled(destination.isBusy || destination.isInUse)
 
                 Button {
                     Task { await destination.recheck() }
@@ -50,7 +50,11 @@ struct DestinationDetailView: View {
                 }
                 .disabled(destination.isBusy || destination.status == .notConfigured)
             } footer: {
-                Text("FotoSSD guarda sus datos internos en la carpeta oculta .fotossd, dentro de la carpeta elegida. No la borres.")
+                if destination.isInUse {
+                    Text("Hay una copia en curso: detenla antes de cambiar la carpeta.")
+                } else {
+                    Text("FotoSSD guarda sus datos internos en la carpeta oculta .fotossd, dentro de la carpeta elegida. No la borres.")
+                }
             }
         }
         .navigationTitle("Destino")
