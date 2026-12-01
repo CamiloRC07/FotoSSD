@@ -32,10 +32,10 @@ App iOS personal (SwiftUI) que copia fotos originales de la fototeca del iPhone 
 ## Estructura
 ```
 project.yml                 XcodeGen (versión inyectable: CURRENT_PROJECT_VERSION=github.run_number)
-FotoSSD/App                 entrada de la app, AppInfo
-FotoSSD/Features/{Albums,Queue,More}
+FotoSSD/App                 entrada de la app, RootView (TabView), AppInfo
+FotoSSD/Features/{Albums,Queue,More,Destination}
 FotoSSD/Core/{Photos,Destination,Manifest,Engine,Execution,Persistence,Notifications,Logging}
-FotoSSD/Theme               tokens que mapean 1:1 la base CSS (pendiente)
+FotoSSD/Theme               tokens (valores del sistema hasta que llegue la base CSS)
 FotoSSD/Resources/Info.plist
 FotoSSDTests/
 docs/
@@ -43,8 +43,19 @@ docs/
 Las carpetas vacías llevan `.gitkeep` (excluido de las fuentes en `project.yml`).
 
 ## Estado de los hitos
-- **M0** (app mínima + CI + `.ipa` + instalación con Sideloadly): en curso.
-- M1–M6: ver spec §17.
+- **M0** (app mínima + CI + `.ipa` + instalación con Sideloadly): **cerrado**. Build 2 instalado con Sideloadly y confirmado en el iPhone (modo "solo app abierta", SQLite 3.43.2).
+  - Windows: iTunes e iCloud deben ser los instaladores **web** de apple.com (no Microsoft Store, ni la app "Dispositivos Apple"); los enlaces están en sideloadly.io.
+- **M1** (destino en SSD: carpeta, bookmark, prueba de escritura, `volume.json`, pantalla de destino): implementado, **pendiente de confirmar en el iPhone** con el SSD.
+- M2–M6: ver spec §17.
+
+## Decisiones tomadas con el usuario fuera de la spec
+- **M1**: el bookmark va en GRDB desde M1 (`DatabaseMigrator`, tabla `destination` + columna `is_active`; un índice único parcial garantiza un solo destino activo; los destinos anteriores se conservan inactivos).
+- **M1**: el logger de archivo (spec §14) se adelantó a M1, sin visor (el visor y Compartir quedan para M6).
+- **M1**: `TabView` completo desde M1 (Álbumes con la tarjeta de destino, Cola provisional, Más → Destino y Acerca de).
+- **M1**: se **rechazan** las carpetas que no estén en un disco externo: mismo `volumeIdentifier` que el contenedor de la app ⇒ interno. Si iOS no da el dato (o es incoherente), se acepta y se registra un warning.
+- **M1**: `volume.json` dañado o con `formatVersion` > 1 ⇒ error y **no se toca**. Al recomprobar un destino guardado no se escribe nada; si falta `volume.json` o el id no coincide ⇒ "elegir carpeta de nuevo".
+- **M1**: la conexión del SSD se comprueba al abrir la app, al volver a primer plano y con "Comprobar de nuevo" (el sondeo cada 2–3 s es solo para jobs en pausa, M4).
+- **M1**: el aviso "no es exFAT" solo se muestra si el tipo se identifica con certeza (`volumeTypeNameKey`, iOS 16.4+, verificado); si iOS no lo reconoce, se muestra "No se pudo determinar" sin aviso.
 
 ## Decisiones pendientes (spec §19)
 Zona horaria del nombre de archivo, RAW+JPEG, reordenar la cola, base CSS. Preguntar antes del hito que las necesite.

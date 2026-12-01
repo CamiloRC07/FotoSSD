@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Acerca de": build and environment facts (spec §13, Más → Acerca de).
+/// "Acerca de": build and environment facts (spec §13, Más → Acerca de). Pushed from MoreView.
 struct AboutView: View {
     private let info = AppInfo.current()
     private let mode = ExecutionMode.current
@@ -9,26 +9,24 @@ struct AboutView: View {
     @State private var sqliteError: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent("Nombre", value: info.displayName)
-                    LabeledContent("Versión", value: info.version)
-                    LabeledContent("Build", value: info.build)
-                } header: {
-                    Text("App")
-                }
-
-                Section {
-                    LabeledContent("iOS", value: info.systemVersion)
-                    LabeledContent("Modo de ejecución", value: mode.label)
-                    LabeledContent("SQLite (GRDB)", value: sqliteText)
-                } header: {
-                    Text("Dispositivo")
-                }
+        List {
+            Section {
+                LabeledContent("Nombre", value: info.displayName)
+                LabeledContent("Versión", value: info.version)
+                LabeledContent("Build", value: info.build)
+            } header: {
+                Text("App")
             }
-            .navigationTitle(info.displayName)
+
+            Section {
+                LabeledContent("iOS", value: info.systemVersion)
+                LabeledContent("Modo de ejecución", value: mode.label)
+                LabeledContent("SQLite (GRDB)", value: sqliteText)
+            } header: {
+                Text("Dispositivo")
+            }
         }
+        .navigationTitle("Acerca de")
         .task {
             await loadSQLiteVersion()
         }
@@ -55,5 +53,7 @@ struct AboutView: View {
 }
 
 #Preview {
-    AboutView()
+    NavigationStack {
+        AboutView()
+    }
 }
