@@ -1,0 +1,85 @@
+# XcodeGen spec. Single source of truth for the Xcode project.
+# Never commit FotoSSD.xcodeproj: run `xcodegen generate` (CI does it).
+name: FotoSSD
+
+options:
+  bundleIdPrefix: cl.fotossd
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: 0.1.0
+    # Overridden by CI with github.run_number (see .github/workflows/build.yml).
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: targeted
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    from: 7.12.1
+
+targets:
+  FotoSSD:
+    type: application
+    platform: iOS
+    sources:
+      - path: FotoSSD
+        excludes:
+          - "**/.gitkeep"
+          - "Resources/Info.plist"
+    dependencies:
+      - package: GRDB
+        product: GRDB
+    settings:
+      base:
+        PRODUCT_NAME: FotoSSD
+        # Fixed forever. The iOS 26 background task id is derived from it.
+        PRODUCT_BUNDLE_IDENTIFIER: cl.fotossd.app
+        INFOPLIST_FILE: FotoSSD/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        # No app icon / accent color yet (M0).
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+        # Signing happens on the user's PC (Sideloadly); CI passes CODE_SIGNING_ALLOWED=NO.
+        CODE_SIGN_STYLE: Automatic
+
+  FotoSSDTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FotoSSDTests
+        excludes:
+          - "**/.gitkeep"
+    dependencies:
+      - target: FotoSSD
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cl.fotossd.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FotoSSD.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FotoSSD"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  FotoSSD:
+    build:
+      targets:
+        FotoSSD: all
+        FotoSSDTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - FotoSSDTests
+    archive:
+      config: Release
