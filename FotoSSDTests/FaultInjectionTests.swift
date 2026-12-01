@@ -72,7 +72,7 @@ struct FaultInjectionTests {
     @Test func crashBetweenVerifyAndRenameLeavesOnlyATmpFile() async throws {
         // §7.2 row 1: interrupted between steps 3–5 (tmp written and verified, never renamed).
         let trigger = Trigger(occurrence: 2, matches: { $0 == .beforeRename(.photo) })
-        _ = try await crashAndResume(trigger) { harness, _ in
+        _ = try await crashAndResume(trigger) { (harness: EngineHarness, _: Int64) throws in
             #expect(try harness.tmpFiles().count == 1)
             // The second item's photo never got a final name.
             #expect(try harness.mediaFiles().count == 2)
@@ -83,10 +83,10 @@ struct FaultInjectionTests {
     @Test func crashBetweenRenameAndManifestIsCompletedByHash() async throws {
         // §7.2 row 2: final files without manifest rows; step 6 finds the same hash, step 8 adds the rows.
         let trigger = Trigger(occurrence: 2, matches: { $0 == .afterRename })
-        let harness = try await crashAndResume(trigger) { harness, _ in
-            #expect(try harness.mediaFiles().count == 3)  // L1 photo+video, S2 photo
-            #expect(try harness.manifest().rows.count == 2)  // only L1
-            #expect(try harness.tmpFiles().isEmpty)
+        let harness = try await crashAndResume(trigger) { (crashed: EngineHarness, _: Int64) throws in
+            #expect(try crashed.mediaFiles().count == 3)  // L1 photo+video, S2 photo
+            #expect(try crashed.manifest().rows.count == 2)  // only L1
+            #expect(try crashed.tmpFiles().isEmpty)
         }
         let rows = try harness.manifest().rows.filter { $0.assetLocalID == "S2/L0/001" }
         #expect(rows.count == 1)
@@ -95,9 +95,9 @@ struct FaultInjectionTests {
     @Test func crashBetweenManifestAndDatabaseIsSkipped() async throws {
         // §7.2 row 3: manifest complete, database behind; step 0 skips it.
         let trigger = Trigger(occurrence: 2, matches: { $0 == .afterManifest })
-        let harness = try await crashAndResume(trigger) { harness, jobID in
-            #expect(try harness.manifest().rows.count == 3)
-            let items = try harness.repository.items(jobID: jobID)
+        let harness = try await crashAndResume(trigger) { (crashed: EngineHarness, jobID: Int64) throws in
+            #expect(try crashed.manifest().rows.count == 3)
+            let items = try crashed.repository.items(jobID: jobID)
             #expect(items.map(\.state) == [.done, .inProgress, .pending])
         }
         let job = try #require(try harness.repository.latestJob(destinationID: harness.destinationID, albumID: harness.album.id))
@@ -117,7 +117,7 @@ struct FaultInjectionTests {
             try? handle.write(contentsOf: data.prefix(data.count / 2))
             try? handle.close()
         })
-        _ = try await crashAndResume(trigger) { harness, _ in
+        _ = try await crashAndResume(trigger) { (harness: EngineHarness, _: Int64) throws in
             let snapshot = try harness.manifest()
             #expect(snapshot.hasIncompleteTail)
             #expect(snapshot.rows.count == 2)
